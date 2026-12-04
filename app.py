@@ -1,23 +1,56 @@
-from fastapi import FastAPI, UploadFile, File
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi import FastAPI, UploadFile, File, Request, HTTPException
+from fastapi.responses import HTMLResponse, FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from ultralytics import YOLO
 from PIL import Image
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Image as PDFImage
 from reportlab.lib.styles import getSampleStyleSheet
-from google import genai
-import io, uuid, cv2, tempfile, os, datetime
-from collections import Counter
+import io, uuid, cv2, tempfile, os, datetime, time, html as html_lib
+from collections import Counter, defaultdict
+import threat_core as core
 
 # ─── Config ───────────────────────────────────────────────────────────────────
 # Never hardcode API keys. Set GEMINI_API_KEY in the environment or in
 # .streamlit/secrets.toml (the Streamlit app reads it from there).
-_gemini_key = os.getenv("GEMINI_API_KEY", "")
-client = genai.Client(api_key=_gemini_key) if _gemini_key else None
+_gemini_key = os.getenv("GEMINI_API_KEY", "") or os.getenv("GOOGLE_API_KEY", "")
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB upload cap
+_rate_buckets = defaultdict(list)
+
+def _check_rate_limit(request: Request, bucket: str, max_req: int, window_sec: int = 60):
+    ip = request.client.host if request.client else "unknown"
+    key = f"{bucket}:{ip}"
+    now = time.monotonic()
+    _rate_buckets[key] = [t for t in _rate_buckets[key] if now - t < window_sec]
+    if len(_rate_buckets[key]) >= max_req:
+        raise HTTPException(status_code=429, detail="Too many requests. Please try again shortly.")
+    _rate_buckets[key].append(now)
 
 app = FastAPI()
 os.makedirs("static", exist_ok=True)
 app.mount("/static", StaticFiles(directory="static"), name="static")
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
+
+@app.get("/health")
+async def health_check():
+    return {"status": "ok", "service": "borderguard-ai"}
+
+
+@app.get("/robots.txt", response_class=PlainTextResponse)
+async def robots_txt():
+    return (
+        "User-agent: *\nAllow: /\nDisallow: /api/\n\n"
+        "User-agent: GPTBot\nDisallow: /\n\n"
+        "User-agent: ClaudeBot\nDisallow: /\n\n"
+        "User-agent: Google-Extended\nDisallow: /\n"
+    )
 
 model = YOLO("best.pt").to("cpu")
 
@@ -93,15 +126,15 @@ def home():
   --accent:#00d4ff;--red:#ff3b30;--orange:#ff9500;--green:#30d158;
   --yellow:#ffd60a;--text:#c9d8e8;--dim:#5a7a9a;
 }
-body{background:var(--bg);color:var(--text);min-height:100vh;display:flex;overflow:hidden}
+body{background:var(--bg);color:var(--text);min-height:100dvh;display:flex;overflow:hidden}
 ::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:#0b1623}
 ::-webkit-scrollbar-thumb{background:#1a3050;border-radius:4px}
 
 /* ── Sidebar ────────────────────────────────────── */
 #sidebar{
-  width:240px;min-height:100vh;background:var(--sidebar);
+  width:240px;min-height:100dvh;background:var(--sidebar);
   border-right:1px solid var(--border);display:flex;flex-direction:column;
-  position:fixed;top:0;left:0;z-index:100;transition:.3s
+  position:fixed;top:0;left:0;z-index:100;transition:transform .25s cubic-bezier(0.23,1,0.32,1),opacity .25s cubic-bezier(0.23,1,0.32,1),background-color .25s cubic-bezier(0.23,1,0.32,1),border-color .25s cubic-bezier(0.23,1,0.32,1)
 }
 .logo{padding:22px 20px;border-bottom:1px solid var(--border)}
 .logo-title{font-size:13px;font-weight:700;color:var(--accent);letter-spacing:2px;text-transform:uppercase}
@@ -109,7 +142,7 @@ body{background:var(--bg);color:var(--text);min-height:100vh;display:flex;overfl
 .nav-section{padding:15px 12px 5px;font-size:10px;color:var(--dim);letter-spacing:2px;text-transform:uppercase}
 .nav-item{
   display:flex;align-items:center;gap:12px;padding:11px 20px;
-  cursor:pointer;border-radius:8px;margin:2px 8px;transition:.2s;
+  cursor:pointer;border-radius:8px;margin:2px 8px;transition:transform .18s cubic-bezier(0.23,1,0.32,1),opacity .18s cubic-bezier(0.23,1,0.32,1),background-color .18s cubic-bezier(0.23,1,0.32,1),border-color .18s cubic-bezier(0.23,1,0.32,1),color .18s cubic-bezier(0.23,1,0.32,1);
   font-size:13.5px;color:var(--dim);
 }
 .nav-item:hover{background:rgba(0,212,255,.08);color:var(--accent)}
@@ -120,7 +153,7 @@ body{background:var(--bg);color:var(--text);min-height:100vh;display:flex;overfl
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
 
 /* ── Main ───────────────────────────────────────── */
-#main{margin-left:240px;flex:1;height:100vh;overflow-y:auto}
+#main{margin-left:240px;flex:1;height:100dvh;overflow-y:auto}
 .topbar{
   display:flex;align-items:center;justify-content:space-between;
   padding:14px 28px;background:rgba(11,22,35,.85);
@@ -142,7 +175,7 @@ body{background:var(--bg);color:var(--text);min-height:100vh;display:flex;overfl
 .stat-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:24px}
 .stat-card{
   background:var(--card);border:1px solid var(--border);border-radius:12px;
-  padding:18px 16px;position:relative;overflow:hidden;transition:.2s
+  padding:18px 16px;position:relative;overflow:hidden;transition:transform .18s cubic-bezier(0.23,1,0.32,1),opacity .18s cubic-bezier(0.23,1,0.32,1),background-color .18s cubic-bezier(0.23,1,0.32,1),border-color .18s cubic-bezier(0.23,1,0.32,1),color .18s cubic-bezier(0.23,1,0.32,1)
 }
 .stat-card:hover{border-color:var(--accent);transform:translateY(-2px)}
 .stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
@@ -163,7 +196,7 @@ body{background:var(--bg);color:var(--text);min-height:100vh;display:flex;overfl
 /* ── India Map ──────────────────────────────────── */
 #india-map{width:100%;height:360px;position:relative;display:flex;align-items:center;justify-content:center}
 #india-map svg{height:100%;width:auto;filter:drop-shadow(0 0 10px rgba(0,212,255,.15))}
-.state-path{cursor:pointer;transition:.2s;stroke:#0a1928;stroke-width:.5}
+.state-path{cursor:pointer;transition:transform .18s cubic-bezier(0.23,1,0.32,1),opacity .18s cubic-bezier(0.23,1,0.32,1),background-color .18s cubic-bezier(0.23,1,0.32,1),border-color .18s cubic-bezier(0.23,1,0.32,1),color .18s cubic-bezier(0.23,1,0.32,1);stroke:#0a1928;stroke-width:.5}
 .state-path:hover{opacity:.8;stroke:var(--accent);stroke-width:1}
 .state-path.critical{fill:#ff3b30}
 .state-path.high{fill:#ff9500}
@@ -207,7 +240,7 @@ body{background:var(--bg);color:var(--text);min-height:100vh;display:flex;overfl
 /* ── Threat Detection Page ──────────────────────── */
 .upload-zone{
   border:2px dashed var(--border);border-radius:14px;padding:48px;
-  text-align:center;cursor:pointer;transition:.3s;margin-bottom:20px
+  text-align:center;cursor:pointer;transition:transform .25s cubic-bezier(0.23,1,0.32,1),opacity .25s cubic-bezier(0.23,1,0.32,1),background-color .25s cubic-bezier(0.23,1,0.32,1),border-color .25s cubic-bezier(0.23,1,0.32,1);margin-bottom:20px
 }
 .upload-zone:hover,.upload-zone.dragover{border-color:var(--accent);background:rgba(0,212,255,.04)}
 .upload-zone h3{font-size:16px;color:var(--dim);margin:12px 0 6px}
@@ -215,7 +248,7 @@ body{background:var(--bg);color:var(--text);min-height:100vh;display:flex;overfl
 .file-input{display:none}
 .btn{
   padding:10px 22px;border:none;border-radius:8px;cursor:pointer;
-  font-size:13px;font-weight:600;transition:.2s;display:inline-flex;align-items:center;gap:8px
+  font-size:13px;font-weight:600;transition:transform .18s cubic-bezier(0.23,1,0.32,1),opacity .18s cubic-bezier(0.23,1,0.32,1),background-color .18s cubic-bezier(0.23,1,0.32,1),border-color .18s cubic-bezier(0.23,1,0.32,1),color .18s cubic-bezier(0.23,1,0.32,1);display:inline-flex;align-items:center;gap:8px
 }
 .btn-primary{background:linear-gradient(135deg,#00a8cc,#0066cc);color:white}
 .btn-primary:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(0,212,255,.3)}
@@ -242,7 +275,7 @@ body{background:var(--bg);color:var(--text);min-height:100vh;display:flex;overfl
   color:var(--accent);padding:4px 12px;border-radius:20px;font-size:12px;margin:3px
 }
 .threat-bar{background:#0a1928;border-radius:4px;height:8px;margin:6px 0}
-.threat-bar-fill{height:8px;border-radius:4px;transition:width .5s}
+.threat-bar-fill{height:8px;border-radius:4px;transition:width .25s cubic-bezier(0.23,1,0.32,1)}
 .conf-table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px}
 .conf-table th{text-align:left;padding:8px;color:var(--dim);font-weight:600;border-bottom:1px solid var(--border)}
 .conf-table td{padding:8px;border-bottom:1px solid rgba(26,48,80,.4)}
@@ -257,17 +290,17 @@ table.data-table tr:hover td{background:rgba(0,212,255,.03)}
 .search-bar{display:flex;gap:10px;margin-bottom:18px;align-items:center}
 .search-bar input,.search-bar select{
   background:#0b1623;border:1px solid var(--border);color:var(--text);
-  padding:9px 14px;border-radius:8px;font-size:13px;outline:none
+  padding:9px 14px;border-radius:8px;font-size:13px
 }
 .search-bar input:focus,.search-bar select:focus{border-color:var(--accent)}
 .search-bar input{flex:1}
 
 /* ── AI Chat Page ───────────────────────────────── */
-.chat-layout{display:flex;height:calc(100vh - 130px);gap:16px}
+.chat-layout{display:flex;height:calc(100dvh - 130px);gap:16px}
 .chat-sidebar{width:220px;background:var(--card);border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;overflow:hidden}
 .chat-sidebar-header{padding:14px;border-bottom:1px solid var(--border);font-size:12px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:1px}
 .chat-list{flex:1;overflow-y:auto;padding:8px}
-.chat-list-item{padding:10px;border-radius:8px;cursor:pointer;margin-bottom:4px;transition:.2s;font-size:12.5px;color:var(--dim)}
+.chat-list-item{padding:10px;border-radius:8px;cursor:pointer;margin-bottom:4px;transition:transform .18s cubic-bezier(0.23,1,0.32,1),opacity .18s cubic-bezier(0.23,1,0.32,1),background-color .18s cubic-bezier(0.23,1,0.32,1),border-color .18s cubic-bezier(0.23,1,0.32,1),color .18s cubic-bezier(0.23,1,0.32,1);font-size:12.5px;color:var(--dim)}
 .chat-list-item:hover,.chat-list-item.active{background:rgba(0,212,255,.1);color:white}
 .chat-list-item .chat-item-id{font-size:10px;color:var(--dim);margin-top:2px}
 .chat-main{flex:1;background:var(--card);border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;overflow:hidden}
@@ -278,10 +311,10 @@ table.data-table tr:hover td{background:rgba(0,212,255,.03)}
 .msg.ai{background:#0a1928;border:1px solid var(--border);align-self:flex-start;color:var(--text)}
 .msg-label{font-size:10px;color:var(--dim);margin-bottom:3px}
 .chat-input-area{padding:14px 18px;border-top:1px solid var(--border);display:flex;gap:10px;align-items:center}
-.chat-input{flex:1;background:#080f18;border:1px solid var(--border);color:white;padding:11px 16px;border-radius:10px;font-size:13.5px;outline:none;resize:none}
+.chat-input{flex:1;background:#080f18;border:1px solid var(--border);color:white;padding:11px 16px;border-radius:10px;font-size:13.5px;resize:none}
 .chat-input:focus{border-color:var(--accent)}
 .suggested-qs{display:flex;flex-wrap:wrap;gap:8px;padding:10px 18px;border-top:1px solid rgba(26,48,80,.3)}
-.suggested-q{background:rgba(0,212,255,.08);border:1px solid rgba(0,212,255,.2);color:var(--accent);padding:5px 12px;border-radius:20px;font-size:11.5px;cursor:pointer;transition:.2s}
+.suggested-q{background:rgba(0,212,255,.08);border:1px solid rgba(0,212,255,.2);color:var(--accent);padding:5px 12px;border-radius:20px;font-size:11.5px;cursor:pointer;transition:transform .18s cubic-bezier(0.23,1,0.32,1),opacity .18s cubic-bezier(0.23,1,0.32,1),background-color .18s cubic-bezier(0.23,1,0.32,1),border-color .18s cubic-bezier(0.23,1,0.32,1),color .18s cubic-bezier(0.23,1,0.32,1)}
 .suggested-q:hover{background:rgba(0,212,255,.15)}
 
 /* ── Analytics Page ─────────────────────────────── */
@@ -329,6 +362,40 @@ table.data-table tr:hover td{background:rgba(0,212,255,.03)}
   #sidebar{width:64px}.logo-title,.logo-sub,.nav-item span,.nav-section,.sidebar-footer{display:none}
   #main{margin-left:64px}.stat-grid{grid-template-columns:repeat(2,1fr)}
   .dash-grid,.detect-grid,.analytics-grid{grid-template-columns:1fr}
+}
+
+/* UI/UX Pro Max + Emil Design-Eng Polish */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+html {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+button, a, [role="button"] {
+  touch-action: manipulation;
+}
+button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active {
+  transform: scale(0.97);
+}
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+@media (max-width: 768px) {
+  input, textarea, select {
+    font-size: max(16px, 1rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 120ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 </style>
 </head>
@@ -713,7 +780,7 @@ setInterval(updateClock,1000); updateClock();
 // ── Notification ────────────────────────────────────────────
 function notify(msg,color='var(--accent)'){
   const n = document.getElementById('notification');
-  n.innerHTML = `<span style="color:${color}">🔔</span> ${msg}`;
+  n.innerHTML = `<span style="color:${color}">🔔</span> ${escapeHtml(String(msg))}`;
   n.classList.add('show');
   setTimeout(()=>n.classList.remove('show'),3500);
 }
@@ -789,8 +856,8 @@ function pushActivity(icon,cls,title,time){
 function renderActivity(){
   document.getElementById('activity-feed').innerHTML = activityFeed.map(a=>`
     <div class="activity-item">
-      <div class="act-icon ${a.cls}">${a.icon}</div>
-      <div class="act-text"><div class="act-title">${a.title}</div><div class="act-time">${a.time}</div></div>
+      <div class="act-icon ${escapeHtml(a.cls)}">${a.icon}</div>
+      <div class="act-text"><div class="act-title">${escapeHtml(a.title)}</div><div class="act-time">${escapeHtml(a.time)}</div></div>
     </div>`).join('');
 }
 
@@ -961,15 +1028,15 @@ function renderHistory(){
   }
   tbody.innerHTML = filtered.map(h=>`
     <tr>
-      <td>${h.image_url?`<img class="thumb" src="${h.image_url}">`:'<div class="thumb" style="background:#0a1928;display:flex;align-items:center;justify-content:center">🎬</div>'}</td>
-      <td>${h.filename}</td>
-      <td>${h.date}</td>
-      <td><span class="tag blue">${h.type}</span></td>
-      <td>${h.objects}</td>
-      <td><span class="threat-badge ${h.level}" style="font-size:10px;padding:3px 10px">${h.level}</span></td>
+      <td>${h.image_url?`<img class="thumb" src="${escapeHtml(h.image_url)}" alt="Detection thumbnail">`:'<div class="thumb" style="background:#0a1928;display:flex;align-items:center;justify-content:center">🎬</div>'}</td>
+      <td>${escapeHtml(h.filename)}</td>
+      <td>${escapeHtml(h.date)}</td>
+      <td><span class="tag blue">${escapeHtml(h.type)}</span></td>
+      <td>${Number(h.objects)||0}</td>
+      <td><span class="threat-badge ${escapeHtml(h.level)}" style="font-size:10px;padding:3px 10px">${escapeHtml(h.level)}</span></td>
       <td style="display:flex;gap:6px;flex-wrap:wrap">
-        ${h.image_url?`<a href="${h.image_url}" target="_blank"><button class="btn btn-outline btn-sm">👁 View</button></a>`:''}
-        <button class="btn btn-danger btn-sm" onclick="deleteHistory('${h.id}')">🗑</button>
+        ${h.image_url?`<a href="${escapeHtml(h.image_url)}" target="_blank" rel="noopener noreferrer"><button class="btn btn-outline btn-sm">👁 View</button></a>`:''}
+        <button class="btn btn-danger btn-sm" aria-label="Delete history record" onclick="deleteHistory('${escapeHtml(h.id)}')">🗑</button>
       </td>
     </tr>`).join('');
 }
@@ -1001,14 +1068,14 @@ function renderReports(){
   tbody.innerHTML = filtered.map((r,i)=>`
     <tr>
       <td>${i+1}</td>
-      <td style="font-family:monospace;font-size:11px;color:var(--dim)">${r.id.substring(0,12)}…</td>
-      <td>${r.filename}</td>
-      <td>${r.date}</td>
-      <td><span class="threat-badge ${r.level}" style="font-size:10px;padding:3px 10px">${r.level}</span></td>
-      <td>${r.objects}</td>
+      <td style="font-family:monospace;font-size:11px;color:var(--dim)">${escapeHtml(r.id.substring(0,12))}…</td>
+      <td>${escapeHtml(r.filename)}</td>
+      <td>${escapeHtml(r.date)}</td>
+      <td><span class="threat-badge ${escapeHtml(r.level)}" style="font-size:10px;padding:3px 10px">${escapeHtml(r.level)}</span></td>
+      <td>${Number(r.objects)||0}</td>
       <td style="display:flex;gap:6px">
-        <a href="/generate_report/${r.chat_id}" target="_blank"><button class="btn btn-success btn-sm">⬇ PDF</button></a>
-        <button class="btn btn-danger btn-sm" onclick="deleteReport('${r.id}')">🗑</button>
+        <a href="/generate_report/${encodeURIComponent(r.chat_id)}" target="_blank" rel="noopener noreferrer"><button class="btn btn-success btn-sm">⬇ PDF</button></a>
+        <button class="btn btn-danger btn-sm" aria-label="Delete report" onclick="deleteReport('${escapeHtml(r.id)}')">🗑</button>
       </td>
     </tr>`).join('');
 }
@@ -1042,17 +1109,19 @@ function renderChatList(){
     return;
   }
   panel.innerHTML = allHistory.map(h=>`
-    <div class="chat-list-item ${currentChatId===h.id?'active':''}" onclick="loadChatSession('${h.id}','${h.filename}')">
-      <div>📁 ${h.filename.substring(0,18)}</div>
-      <div class="chat-item-id">${h.date}</div>
+    <div class="chat-list-item ${currentChatId===h.id?'active':''}" onclick="loadChatSession('${escapeHtml(h.id)}')">
+      <div>📁 ${escapeHtml(h.filename.substring(0,18))}</div>
+      <div class="chat-item-id">${escapeHtml(h.date)}</div>
     </div>`).join('');
 }
 
 function loadChatSession(id, filename){
   currentChatId = id;
-  document.getElementById('chat-context-label').textContent = `Context: ${filename}`;
+  const rec = allHistory.find(h=>h.id===id);
+  const safeName = filename || (rec ? rec.filename : 'detection');
+  document.getElementById('chat-context-label').textContent = `Context: ${safeName}`;
   document.getElementById('chat-messages').innerHTML =
-    `<div class="msg ai"><span class="msg-label">AI</span>Loaded session for <b>${filename}</b>. Ask me about the detected assets.</div>`;
+    `<div class="msg ai"><span class="msg-label">AI</span>Loaded session for <b>${escapeHtml(safeName)}</b>. Ask me about the detected assets.</div>`;
   renderChatList();
 }
 
@@ -1109,7 +1178,7 @@ function clearAllChats(){
     '<div class="msg ai"><span class="msg-label">AI</span>Chats cleared. Run a new detection to start.</div>';
   renderChatList();
 }
-function escapeHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escapeHtml(s){ return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 
 // ════════════════════════════════════════════════════════════
 //  ANALYTICS
@@ -1253,15 +1322,19 @@ def obj_threat(name):
 
 # ─── Predict ─────────────────────────────────────────────────────────────────
 @app.post("/predict")
-async def predict(file: UploadFile = File(...)):
-    filename = file.filename.lower()
+async def predict(request: Request, file: UploadFile = File(...)):
+    _check_rate_limit(request, "predict", max_req=10, window_sec=60)
+    raw_bytes = await file.read()
+    if len(raw_bytes) > MAX_UPLOAD_BYTES:
+        return {"error": "File too large. Maximum allowed size is 25 MB."}
+    filename = (file.filename or "").lower()
     chat_id = str(uuid.uuid4())
-    chat_sessions[chat_id] = {"classes": [], "messages": [], "filename": file.filename,
+    chat_sessions[chat_id] = {"classes": [], "messages": [], "filename": file.filename or "upload",
                                "timestamp": datetime.datetime.now().isoformat()}
 
     # ── IMAGE ──────────────────────────────────────────────────────────────
     if filename.endswith((".jpg", ".jpeg", ".png")):
-        image = Image.open(io.BytesIO(await file.read())).convert("RGB")
+        image = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
         results = model(image)
         boxes = results[0].boxes
         os.makedirs("static", exist_ok=True)
@@ -1310,7 +1383,7 @@ async def predict(file: UploadFile = File(...)):
     # ── VIDEO ──────────────────────────────────────────────────────────────
     elif filename.endswith((".mp4", ".avi", ".mov")):
         tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".mp4")
-        tmp.write(await file.read())
+        tmp.write(raw_bytes)
         tmp.close()
 
         cap = cv2.VideoCapture(tmp.name)
@@ -1366,6 +1439,10 @@ async def predict(file: UploadFile = File(...)):
 # ─── PDF Report ───────────────────────────────────────────────────────────────
 @app.get("/generate_report/{chat_id}")
 async def generate_report(chat_id: str):
+    try:
+        uuid.UUID(chat_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid session ID")
     session = chat_sessions.get(chat_id)
     if not session:
         return {"error": "Session not found"}
@@ -1380,9 +1457,9 @@ async def generate_report(chat_id: str):
 
     content.append(Paragraph("DEFENCE THREAT ANALYSIS REPORT", styles["Title"]))
     content.append(Spacer(1, 12))
-    content.append(Paragraph(f"Session ID: {chat_id}", styles["Normal"]))
+    content.append(Paragraph(f"Session ID: {html_lib.escape(chat_id)}", styles["Normal"]))
     content.append(Paragraph(f"Generated On: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", styles["Normal"]))
-    content.append(Paragraph(f"File: {session.get('filename', 'Unknown')}", styles["Normal"]))
+    content.append(Paragraph(f"File: {html_lib.escape(str(session.get('filename', 'Unknown')))}", styles["Normal"]))
     content.append(Spacer(1, 16))
 
     if image_path and os.path.exists(image_path):
@@ -1429,89 +1506,23 @@ async def generate_report(chat_id: str):
 
 # ─── AI Chat ──────────────────────────────────────────────────────────────────
 @app.post("/chat")
-async def chat(data: dict):
-    chat_id = data.get("chat_id")
-    user_msg = data.get("message", "").strip()
+async def chat(request: Request, data: dict):
+    _check_rate_limit(request, "chat", max_req=15, window_sec=60)
+    chat_id = str(data.get("chat_id") or "")
+    user_msg = str(data.get("message") or "").strip()[:core.MAX_USER_MSG_CHARS]
+    if not user_msg:
+        return {"reply": "Please enter a question."}
 
     session = chat_sessions.get(chat_id)
     if not session:
         return {"reply": "Session not found. Please run a detection first."}
 
     detected = session["classes"]
-    counts = Counter(detected)
-    total = sum(counts.values())
-    score_raw = max(sum(THREAT_WEIGHTS.get(o, 2) * c for o, c in counts.items()), 0)
-    threat_level = compute_threat(detected)
-    primary = max(counts, key=counts.get) if counts else "none"
-    obj_summary = "\n".join(f"- {o.replace('_',' ').title()}: {c}" for o, c in counts.items())
-
     if not detected:
         return {"reply": "No objects were detected in this session. Upload and analyse a new image or video."}
 
-    is_detailed = any(w in user_msg.lower() for w in
-                      ["detail","explain","more","analysis","why","how","assessment","strategic","impact"])
-
-    if is_detailed:
-        prompt = f"""You are an AI Military Intelligence Assistant for an Indian Defence project.
-
-Detected Objects:
-{obj_summary}
-Total: {total} | Primary: {primary.replace('_',' ').title()}
-Threat Score: {score_raw}/300 | Threat Level: {threat_level}
-
-Generate a concise defence intelligence report with these EXACT sections:
-Situation Report
-Object Summary: <list each object and count>
-Threat Level: {threat_level}
-Assessment: <3 sentences on why this threat level was assigned>
-Operational Risks:
-- <risk 1>
-- <risk 2>
-- <risk 3>
-Recommended Actions:
-- <action 1>
-- <action 2>
-- <action 3>
-Preventive Measures:
-- <measure 1>
-- <measure 2>
-Key Observations: <total objects, dominant object, civilian presence yes/no>
-Confidence: High
-
-Do not use markdown. Keep it concise. Never invent objects.
-User Question: {user_msg}"""
-    else:
-        prompt = f"""You are an AI Defence Intelligence Assistant for an Indian Defence project.
-
-Detected Objects:
-{obj_summary}
-Total: {total} | Primary: {primary.replace('_',' ').title()}
-Threat Level: {threat_level}
-
-Answer EXACTLY in this format:
-Detection Summary: <object counts>
-Threat Level: {threat_level}
-Threat Score: {score_raw}/300
-Action: <one line>
-Prevention: <one line>
-
-If user greets, introduce yourself briefly then give the summary.
-Never invent detections. Do not use markdown.
-User: {user_msg}"""
-
-    try:
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=prompt
-        )
-        reply = response.candidates[0].content.parts[0].text.strip()
-    except Exception as e:
-        reply = f"""Detection Summary: {', '.join(f"{o.replace('_',' ').title()} x{c}" for o,c in counts.items())}
-Threat Level: {threat_level}
-Threat Score: {score_raw}/300
-Action: Alert command center and deploy surveillance assets
-Prevention: Increase perimeter security and aerial reconnaissance"""
-
+    ip = request.client.host if request.client else "local"
+    reply, _err = core.gemini_reply(_gemini_key, detected, user_msg, actor_id=f"api:{ip}")
     session["messages"].append({"user": user_msg, "ai": reply})
     return {"reply": reply}
 

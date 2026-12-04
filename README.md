@@ -180,3 +180,9 @@ pytest
 | `GET` | `/api/audit/logs` | Admin | Retrieve full tamper-evident audit chain |
 | `GET` | `/api/audit/my-logs` | Bearer/Cookie | Retrieve current operator's audit trail |
 | `GET` | `/api/audit/threat-summary` | Bearer/Cookie | 24-hour aggregated threat & zone crossing telemetry |
+
+---
+
+## Non-Commercial & Privacy Notice
+
+This is a free, non-commercial educational/portfolio project provided **as-is** under the MIT License. No third-party analytics, ad pixels, or tracking SDKs are included. For privacy, data-erasure (India DPDP), or copyright/takedown requests, please open an issue on this repository or refer to `SECURITY.md`.

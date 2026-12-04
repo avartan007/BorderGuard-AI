@@ -5,6 +5,7 @@ Streamlit entrypoint. Run locally with:
 """
 from __future__ import annotations
 
+import html
 import io
 import os
 import tempfile
@@ -26,13 +27,13 @@ APP_DIR = Path(__file__).resolve().parent
 MODEL_PATH = Path(os.getenv("MODEL_PATH", APP_DIR / "best.pt"))
 
 PAGES = [
-    "📊 Dashboard",
-    "🎯 Threat Detection",
-    "📋 Reports",
-    "🕑 Detection History",
-    "🤖 AI Intelligence Chat",
-    "📈 Analytics",
-    "⚙️ Settings",
+    "Dashboard",
+    "Threat Detection",
+    "Reports",
+    "Detection History",
+    "AI Intelligence Chat",
+    "Analytics",
+    "Settings",
 ]
 
 # ── Secrets / config ──────────────────────────────────────────────────────────
@@ -80,7 +81,7 @@ for _env_name in ("CARTO_API_KEY", "CARTO_STYLE_URL", "MODEL_PATH"):
 
 st.set_page_config(
     page_title="BorderGuard AI — Defence Threat Detection",
-    page_icon="🛡️",
+    page_icon=None,
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -96,7 +97,7 @@ st.markdown(
   :root{
     --bg:#060d17; --panel:#0e1c2c; --panel-2:#0b1624; --border:#19304e;
     --accent:#00d4ff; --red:#ff3b30; --orange:#ff9500; --green:#30d158;
-    --yellow:#ffd60a; --purple:#bf5af2; --text:#eaf6ff; --dim:#5a7a9a;
+    --yellow:#ffd60a; --slate:#64748b; --text:#eaf6ff; --dim:#5a7a9a;
     --gap:16px;
   }
   /* ── Shell ───────────────────────────────────────────────────── */
@@ -108,52 +109,52 @@ st.markdown(
   /* ── Brand ───────────────────────────────────────────────────── */
   .bg-brand{display:flex;align-items:center;gap:11px;padding:4px 0 14px}
   .bg-brand .mark{width:42px;height:42px;border-radius:12px;flex-shrink:0;
-    background:linear-gradient(135deg,#00a8cc,#0066cc);display:flex;align-items:center;
+    background:#0077b6;display:flex;align-items:center;
     justify-content:center;font-size:21px;box-shadow:0 6px 20px rgba(0,212,255,.30)}
-  .bg-brand .name{font-size:16px;font-weight:800;color:#fff;letter-spacing:1.5px;line-height:1.1}
-  .bg-brand .sub{font-size:9.5px;color:var(--dim);letter-spacing:1.5px;text-transform:uppercase;margin-top:3px}
+  .bg-brand .name{font-size:16px;font-weight:600;color:#fff;line-height:1.1}
+  .bg-brand .sub{font-size:9.5px;color:var(--dim);margin-top:3px}
 
   /* ── Page header ─────────────────────────────────────────────── */
   .pg-head{display:flex;align-items:flex-end;justify-content:space-between;
     gap:16px;padding:0 0 14px;border-bottom:1px solid var(--border);margin-bottom:var(--gap)}
-  .pg-head .t{font-size:23px;font-weight:800;color:#fff;letter-spacing:.3px;line-height:1.15}
+  .pg-head .t{font-size:23px;font-weight:600;color:#fff;letter-spacing:.3px;line-height:1.15}
   .pg-head .s{font-size:12.5px;color:var(--dim);margin-top:4px}
   .pg-head .meta{font-size:11px;color:var(--dim);text-align:right;white-space:nowrap}
-  .pg-head .meta b{color:var(--accent);font-weight:700}
+  .pg-head .meta b{color:var(--accent);font-weight:600}
 
   /* ── Alert banner ────────────────────────────────────────────── */
   .alert-bar{display:flex;align-items:center;gap:13px;border-radius:12px;
     padding:13px 18px;margin-bottom:var(--gap);border:1px solid var(--bc);
-    background:linear-gradient(90deg,var(--bbg),rgba(11,22,36,.25));position:relative;overflow:hidden}
+    background:var(--bbg);position:relative;overflow:hidden}
   .alert-bar::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--bc)}
   .alert-bar .ico{font-size:22px;line-height:1}
-  .alert-bar .h{font-size:14px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--bc)}
+  .alert-bar .h{font-size:14px;font-weight:600;letter-spacing:.8px;color:var(--bc)}
   .alert-bar .p{font-size:12.5px;color:var(--dim);margin-top:2px}
   .alert-bar .st{margin-left:auto;text-align:right;font-size:11px;color:var(--dim);white-space:nowrap}
-  .alert-bar .st b{display:block;font-size:19px;color:var(--text);font-weight:800}
+  .alert-bar .st b{display:block;font-size:19px;color:var(--text);font-weight:600}
 
   /* ── Hero threat panel ───────────────────────────────────────── */
   .hero{border:1px solid var(--border);border-radius:14px;padding:18px 20px;
-    background:linear-gradient(160deg,#102134,#0c1a29 60%,#0b1624);height:100%}
-  .hero .lbl{font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:1.6px}
+    background:#0e1c2b;height:100%}
+  .hero .lbl{font-size:10.5px;color:var(--dim);letter-spacing:1.6px}
   .hero .big{font-size:44px;font-weight:850;line-height:1.05;margin:6px 0 2px;color:var(--hc)}
   .hero .of{font-size:13px;color:var(--dim);font-weight:600}
   .hero .bar{height:9px;border-radius:6px;background:#0a1928;margin:14px 0 8px;overflow:hidden}
-  .hero .fill{height:9px;border-radius:6px;background:var(--hc);transition:width .5s}
+  .hero .fill{height:9px;border-radius:6px;background:var(--hc);transition:width .25s cubic-bezier(0.23,1,0.32,1)}
   .hero .foot{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:10px}
 
   /* ── Compact stat pills ──────────────────────────────────────── */
   .pill{background:var(--panel-2);border:1px solid var(--border);border-radius:11px;
     padding:11px 13px;position:relative;overflow:hidden;height:74px}
   .pill::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--pc)}
-  .pill .v{font-size:22px;font-weight:800;color:#fff;line-height:1.1}
-  .pill .l{font-size:9.5px;color:var(--dim);text-transform:uppercase;letter-spacing:1px;margin-top:3px}
+  .pill .v{font-size:22px;font-weight:600;color:#fff;line-height:1.1}
+  .pill .l{font-size:9.5px;color:var(--dim);margin-top:3px}
   .pill .i{position:absolute;right:10px;top:9px;font-size:15px;opacity:.55}
 
   /* ── Panels ──────────────────────────────────────────────────── */
   .panel{background:var(--panel-2);border:1px solid var(--border);border-radius:13px;padding:15px 17px}
-  .panel-title{font-size:11px;font-weight:800;color:var(--accent);text-transform:uppercase;
-    letter-spacing:1.6px;margin:0 0 10px;display:flex;align-items:center;gap:7px}
+  .panel-title{font-size:11px;font-weight:600;color:var(--accent);
+    margin:0 0 10px;display:flex;align-items:center;gap:7px}
   .panel-sub{font-size:11px;color:var(--dim);font-weight:500;letter-spacing:0;text-transform:none;margin-left:auto}
 
   /* ── Feed ────────────────────────────────────────────────────── */
@@ -173,8 +174,8 @@ st.markdown(
   .info-row .v{color:var(--text);font-weight:600;text-align:right}
 
   /* ── Badges / tags ───────────────────────────────────────────── */
-  .badge{display:inline-block;padding:4px 14px;border-radius:20px;font-size:11.5px;font-weight:800;
-    letter-spacing:.8px;text-transform:uppercase}
+  .badge{display:inline-block;padding:4px 14px;border-radius:20px;font-size:11.5px;font-weight:600;
+    letter-spacing:.8px;}
   .badge-Critical{background:rgba(255,59,48,.16);color:var(--red);border:1px solid var(--red)}
   .badge-High{background:rgba(255,149,0,.16);color:var(--orange);border:1px solid var(--orange)}
   .badge-Medium{background:rgba(255,214,10,.14);color:var(--yellow);border:1px solid var(--yellow)}
@@ -182,14 +183,14 @@ st.markdown(
   .badge-Safe{background:rgba(48,209,88,.12);color:var(--green);border:1px solid var(--green)}
   .obj-tag{display:inline-block;background:rgba(0,212,255,.10);border:1px solid rgba(0,212,255,.3);
     color:var(--accent);padding:3px 11px;border-radius:20px;font-size:11.5px;margin:2px 4px 2px 0}
-  .pill-ok{color:var(--green);font-weight:700}
-  .pill-warn{color:var(--orange);font-weight:700}
+  .pill-ok{color:var(--green);font-weight:600}
+  .pill-warn{color:var(--orange);font-weight:600}
   .small-note{font-size:11px;color:var(--dim)}
 
   /* ── Streamlit widget polish ─────────────────────────────────── */
   div[data-testid="stSidebar"]{background:#091320;border-right:1px solid var(--border)}
   div[data-testid="stSidebar"] .block-container{padding-top:1.1rem;padding-left:1rem;padding-right:1rem}
-  .nav-label{font-size:9.5px;color:var(--dim);letter-spacing:1.6px;text-transform:uppercase;
+  .nav-label{font-size:9.5px;color:var(--dim);
     margin:2px 0 8px}
 
   /* ── Sidebar nav tiles (stacked one per row) ─────────────────── */
@@ -199,7 +200,7 @@ st.markdown(
     width:100%; height:46px; justify-content:flex-start; text-align:left;
     padding:0 14px; border-radius:11px; font-size:13.5px; font-weight:650;
     background:#0d1b2b; border:1px solid var(--border); color:#9fb6cd;
-    box-shadow:none; transition:all .16s ease; white-space:nowrap; overflow:hidden;
+    box-shadow:none; transition:transform .16s cubic-bezier(0.23,1,0.32,1),background-color .16s cubic-bezier(0.23,1,0.32,1),border-color .16s cubic-bezier(0.23,1,0.32,1),color .16s cubic-bezier(0.23,1,0.32,1); white-space:nowrap; overflow:hidden;
   }
   div[data-testid="stSidebar"] div[data-testid="stButton"] > button p{
     font-size:13.5px; font-weight:650; margin:0; overflow:hidden; text-overflow:ellipsis;
@@ -210,12 +211,12 @@ st.markdown(
   /* Active tile. Streamlit sets data-testid="stBaseButton-<kind>" on the button,
      so the active item (rendered with type="primary") is targeted on that. */
   div[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"]{
-    background:linear-gradient(135deg,rgba(0,212,255,.20),rgba(0,102,204,.16))!important;
+    background:rgba(0,180,216,.16)!important;
     border:1px solid var(--accent)!important; color:#ffffff!important;
     box-shadow:0 4px 16px rgba(0,212,255,.18), inset 3px 0 0 var(--accent)!important;
   }
   div[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"]:hover{
-    background:linear-gradient(135deg,rgba(0,212,255,.30),rgba(0,102,204,.24))!important;
+    background:rgba(0,180,216,.24)!important;
   }
   div[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] p{
     color:#fff!important; font-weight:750!important;
@@ -227,6 +228,40 @@ st.markdown(
   .stDataFrame{border-radius:10px;overflow:hidden}
   /* tighten vertical rhythm of stacked blocks */
   div[data-testid="stVerticalBlock"] > div[style*="gap"]{gap:.85rem}
+
+/* UI/UX Pro Max + Emil Design-Eng Polish */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+html {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+button, a, [role="button"] {
+  touch-action: manipulation;
+}
+button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active {
+  transform: scale(0.97);
+}
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+@media (max-width: 768px) {
+  input, textarea, select {
+    font-size: max(16px, 1rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 120ms !important;
+    scroll-behavior: auto !important;
+  }
+}
 </style>
 """,
     unsafe_allow_html=True,
@@ -313,7 +348,7 @@ def page_header(title: str, subtitle: str, meta: str = "") -> None:
 def alert_banner(level: str, headline: str, detail: str, stat_label: str = "", stat_value="") -> None:
     """Full-width posture banner. Colour follows the threat level."""
     color = core.threat_color(level)
-    icon = {"Critical": "🚨", "High": "⚠️", "Medium": "🟡", "Low": "🟢", "Safe": "✅"}.get(level, "🛡️")
+    icon = {"Critical": "CRIT", "High": "HIGH", "Medium": "MED", "Low": "LOW", "Safe": "SAFE"}.get(level, "INFO")
     stat = (
         f"<div class='st'><b>{stat_value}</b>{stat_label}</div>" if stat_label else ""
     )
@@ -346,7 +381,7 @@ def hero_panel(level: str, score: int, headline: str, foot_left: str, foot_right
 
 
 def badge(level: str) -> str:
-    label = "✅ Safe — No Threat" if level == "Safe" else f"⚠ {level} Threat"
+    label = "Safe — No Threat" if level == "Safe" else f"{level} Threat"
     return f'<span class="badge badge-{level}">{label}</span>'
 
 
@@ -398,7 +433,7 @@ def save_detection(
             "objects": len(record["classes"]),
         },
     )
-    log_activity("🎯", f"{kind.title()} analysed — {len(record['classes'])} object type(s) in {filename}")
+    log_activity("DET", f"{kind.title()} analysed — {len(record['classes'])} object type(s) in {filename}")
     return record
 
 
@@ -422,13 +457,13 @@ def pdf_for(record: dict) -> bytes:
 init_state()
 
 NAV_ICONS = {
-    "📊 Dashboard": "📊",
-    "🎯 Threat Detection": "🎯",
-    "📋 Reports": "📋",
-    "🕑 Detection History": "🕑",
-    "🤖 AI Intelligence Chat": "🤖",
-    "📈 Analytics": "📈",
-    "⚙️ Settings": "⚙️",
+    "Dashboard": "01",
+    "Threat Detection": "02",
+    "Reports": "03",
+    "Detection History": "04",
+    "AI Intelligence Chat": "05",
+    "Analytics": "06",
+    "Settings": "07",
 }
 
 
@@ -459,7 +494,7 @@ def nav_tiles() -> str:
 with st.sidebar:
     st.markdown(
         f"""<div class="bg-brand">
-             <div class="mark">🛡️</div>
+             <div class="mark" style="font-size:13px;font-weight:600;color:#fff;letter-spacing:0">BG</div>
              <div><div class="name">{APP_NAME}</div>
              <div class="sub">Defence Threat Detection</div></div>
            </div>""",
@@ -474,9 +509,9 @@ with st.sidebar:
     st.markdown("---")
     model_ok = MODEL_PATH.exists()
     st.markdown(
-        f"<div class='small-note'>{'🟢' if model_ok else '🔴'} Model: "
+        f"<div class='small-note'>{'Online' if model_ok else 'Offline'} — Model: "
         f"{'best.pt loaded' if model_ok else 'best.pt missing'}<br>"
-        f"{'🟢' if GEMINI_API_KEY else '🟠'} Gemini: "
+        f"{'Configured' if GEMINI_API_KEY else 'Unset'} — Gemini: "
         f"{'configured' if GEMINI_API_KEY else 'not configured'}</div>",
         unsafe_allow_html=True,
     )
@@ -503,7 +538,7 @@ def render_dashboard() -> None:
     hot = [n for n, t in STATE_THREATS.items() if t["level"] in ("Critical", "High")]
 
     page_header(
-        "🛡️ Command Dashboard",
+        "Command Dashboard",
         "Live detection pipeline, threat posture and regional activity.",
         f"<b>{len(STATE_THREATS)}</b> monitored regions · <b>{len(hot)}</b> elevated",
     )
@@ -528,23 +563,23 @@ def render_dashboard() -> None:
         )
     with kpi_col:
         r1 = st.columns(4)
-        stat_card(r1[0], "🖼️", snap["images"], "Images", "linear-gradient(180deg,#00d4ff,#0066ff)")
-        stat_card(r1[1], "🎬", snap["videos"], "Videos", "linear-gradient(180deg,#30d158,#00b34a)")
-        stat_card(r1[2], "⚠️", snap["threats"], "Threats", "linear-gradient(180deg,#ff3b30,#b81f16)")
-        stat_card(r1[3], "📄", snap["reports"], "Reports", "linear-gradient(180deg,#bf5af2,#7c3aed)")
+        stat_card(r1[0], "IMG", snap["images"], "Images", "#0096c7")
+        stat_card(r1[1], "VID", snap["videos"], "Videos", "#2ea043")
+        stat_card(r1[2], "THR", snap["threats"], "Threats", "#d9382e")
+        stat_card(r1[3], "RPT", snap["reports"], "Reports", "#475569")
         st.write("")
         r2 = st.columns(4)
-        stat_card(r2[0], "🚨", snap["high_risk"], "High risk", "linear-gradient(180deg,#ff9500,#cc6a00)")
-        stat_card(r2[1], "📡", len(STATE_THREATS), "Regions", "linear-gradient(180deg,#00d4ff,#0066cc)")
-        stat_card(r2[2], "🔴", sev["Critical"], "Critical zones", "linear-gradient(180deg,#ff3b30,#b81f16)")
-        stat_card(r2[3], "🎖️", len(get_class_names(str(MODEL_PATH))) if MODEL_PATH.exists() else 0,
-                  "Asset classes", "linear-gradient(180deg,#ffd60a,#ccac00)")
+        stat_card(r2[0], "HI", snap["high_risk"], "High risk", "#d97706")
+        stat_card(r2[1], "REG", len(STATE_THREATS), "Regions", "#0077b6")
+        stat_card(r2[2], "CRT", sev["Critical"], "Critical zones", "#d9382e")
+        stat_card(r2[3], "CLS", len(get_class_names(str(MODEL_PATH))) if MODEL_PATH.exists() else 0,
+                  "Asset classes", "#ca8a04")
 
     # ── Map (full width, dark basemap only) ───────────────────────────────────
     st.write("")
     with st.container(border=True):
         st.markdown(
-            "<div class='panel-title'>🗺️ Regional Threat Map"
+            "<div class='panel-title'>Regional Threat Map"
             "<span class='panel-sub'>CARTO dark matter · OpenStreetMap</span></div>",
             unsafe_allow_html=True,
         )
@@ -566,7 +601,7 @@ def render_dashboard() -> None:
 
     with b1:
         with st.container(border=True):
-            st.markdown("<div class='panel-title'>⚡ Recent Activity</div>", unsafe_allow_html=True)
+            st.markdown("<div class='panel-title'>Recent Activity</div>", unsafe_allow_html=True)
             items = st.session_state.activity
             if not items:
                 st.markdown(
@@ -576,15 +611,15 @@ def render_dashboard() -> None:
                 )
             for item in items[:6]:
                 st.markdown(
-                    f"""<div class="feed-item"><div class="feed-ico">{item['icon']}</div>
-                        <div><div class="feed-title">{item['title']}</div>
-                        <div class="feed-time">{item['time']}</div></div></div>""",
+                    f"""<div class="feed-item"><div class="feed-ico">{html.escape(str(item['icon']))}</div>
+                        <div><div class="feed-title">{html.escape(str(item['title']))}</div>
+                        <div class="feed-time">{html.escape(str(item['time']))}</div></div></div>""",
                     unsafe_allow_html=True,
                 )
 
     with b2:
         with st.container(border=True):
-            st.markdown("<div class='panel-title'>🎯 Posture Breakdown</div>", unsafe_allow_html=True)
+            st.markdown("<div class='panel-title'>Posture Breakdown</div>", unsafe_allow_html=True)
             for lvl in ("Critical", "High", "Medium", "Low"):
                 n = sev[lvl]
                 color = core.threat_color(lvl)
@@ -592,7 +627,7 @@ def render_dashboard() -> None:
                     f"""<div style="margin-bottom:9px">
                           <div style="display:flex;justify-content:space-between;font-size:11.5px;
                                color:var(--dim);margin-bottom:4px">
-                            <span>{lvl}</span><span style="color:var(--text);font-weight:700">{n}</span>
+                            <span>{lvl}</span><span style="color:var(--text);font-weight:600">{n}</span>
                           </div>
                           <div style="height:7px;border-radius:5px;background:#0a1928;overflow:hidden">
                             <div style="height:7px;width:{(n / max(len(STATE_THREATS), 1)) * 100:.0f}%;
@@ -622,7 +657,7 @@ def render_dashboard() -> None:
     st.write("")
     with st.container(border=True):
         st.markdown(
-            "<div class='panel-title'>📋 Monitored Regions"
+            "<div class='panel-title'>Monitored Regions"
             "<span class='panel-sub'>hover the map for the same records</span></div>",
             unsafe_allow_html=True,
         )
@@ -652,7 +687,7 @@ def render_dashboard() -> None:
 # ── Detection ─────────────────────────────────────────────────────────────────
 def render_detection() -> None:
     page_header(
-        "🎯 Threat Detection",
+        "Threat Detection",
         "Upload an image or video. YOLO finds military assets and the threat engine scores them.",
         f"Detector: <b>YOLOv8</b> · {len(get_class_names(str(MODEL_PATH))) if MODEL_PATH.exists() else 0} asset classes",
     )
@@ -680,6 +715,10 @@ def render_detection() -> None:
     is_image = ext in core.SUPPORTED_IMAGE_EXT
     is_video = ext in core.SUPPORTED_VIDEO_EXT
     data = uploaded.getvalue()
+    max_bytes = 25 * 1024 * 1024 if is_image else 50 * 1024 * 1024
+    if len(data) > max_bytes:
+        st.error(f"File exceeds the {max_bytes // (1024 * 1024)} MB safety limit.")
+        return
 
     if not (is_image or is_video):
         st.error("Unsupported file type.")
@@ -700,7 +739,7 @@ def render_detection() -> None:
             conf = st.slider("Confidence threshold", 0.10, 0.90, 0.25, 0.05)
             if is_video:
                 st.caption("Videos are sampled (every 8th frame, max 40 frames) to keep CPU inference responsive.")
-            run = st.button("🎯 Run Detection", type="primary", width="stretch")
+            run = st.button("Run Detection", type="primary", width="stretch")
 
         if run:
             model = get_model(str(MODEL_PATH))
@@ -716,7 +755,7 @@ def render_detection() -> None:
                     )
                 st.toast(
                     f"{record['threat_level']} threat — {len(record['classes'])} object type(s)",
-                    icon="⚠️" if record["classes"] else "✅",
+                    icon=None,
                 )
                 st.rerun()
             else:
@@ -744,7 +783,7 @@ def render_detection() -> None:
                     )
                     st.toast(
                         f"{record['threat_level']} threat — {result['sampled_frames']} frames analysed",
-                        icon="⚠️" if record["classes"] else "✅",
+                        icon=None,
                     )
                     st.rerun()
                 finally:
@@ -817,7 +856,7 @@ def render_result(record: dict) -> None:
         safe_name = Path(record["filename"]).stem
         d1, d2 = st.columns(2)
         d1.download_button(
-            "📄 Threat report (PDF)",
+            "Threat report (PDF)",
             data=pdf_for(record),
             file_name=f"Threat_Report_{safe_name}_{record['id'][:6]}.pdf",
             mime="application/pdf",
@@ -826,7 +865,7 @@ def render_result(record: dict) -> None:
         )
         if record.get("annotated_jpeg"):
             d2.download_button(
-                "🖼️ Annotated image",
+                "Annotated image",
                 data=record["annotated_jpeg"],
                 file_name=f"detection_{safe_name}_{record['id'][:6]}.jpg",
                 mime="image/jpeg",
@@ -835,7 +874,7 @@ def render_result(record: dict) -> None:
             )
         if record["type"] == "video" and record.get("clip"):
             st.download_button(
-                "🎬 Annotated clip (MP4)",
+                "Annotated clip (MP4)",
                 data=record["clip"],
                 file_name=f"detection_{safe_name}_{record['id'][:6]}.mp4",
                 mime="video/mp4",
@@ -843,7 +882,7 @@ def render_result(record: dict) -> None:
                 key=f"clip_dl_{record['id']}",
             )
 
-        if st.button("🤖 Ask the Defence AI about this", width="stretch"):
+        if st.button("Ask Defence AI about this", width="stretch"):
             st.session_state.chat_target = record["id"]
             st.session_state.nav = PAGES[4]
             st.rerun()
@@ -852,7 +891,7 @@ def render_result(record: dict) -> None:
 # ── Reports ───────────────────────────────────────────────────────────────────
 def render_reports() -> None:
     page_header(
-        "📋 Reports",
+        "Reports",
         "A report is created automatically for every detection session.",
         f"<b>{len(st.session_state.reports)}</b> on file",
     )
@@ -863,7 +902,7 @@ def render_reports() -> None:
         return
 
     f1, f2 = st.columns([2, 1])
-    query = f1.text_input("🔍 Search reports", placeholder="File name…")
+    query = f1.text_input("Search reports", placeholder="File name…")
     level_filter = f2.selectbox(
         "Threat level", ["All", "Critical", "High", "Medium", "Low", "Safe"]
     )
@@ -897,7 +936,7 @@ def render_reports() -> None:
             width="stretch",
             key=f"report_pdf_{record['id']}",
         )
-        if c2.button("🗑 Delete report", width="stretch", key=f"report_del_{record['id']}"):
+        if c2.button("Delete report", width="stretch", key=f"report_del_{record['id']}"):
             st.session_state.reports = [r for r in reports if r["id"] != record["id"]]
             st.toast("Report deleted.")
             st.rerun()
@@ -916,7 +955,7 @@ def render_reports() -> None:
 # ── History ───────────────────────────────────────────────────────────────────
 def render_history() -> None:
     page_header(
-        "🕑 Detection History",
+        "Detection History",
         "Every file analysed in this session, newest first.",
         f"<b>{len(st.session_state.history)}</b> records",
     )
@@ -927,7 +966,7 @@ def render_history() -> None:
         return
 
     f1, f2, f3 = st.columns([2, 1, 1])
-    query = f1.text_input("🔍 Search history", placeholder="File name…")
+    query = f1.text_input("Search history", placeholder="File name…")
     level = f2.selectbox("Level", ["All", "Critical", "High", "Medium", "Low", "Safe"])
     kind = f3.selectbox("Type", ["All", "image", "video"])
 
@@ -979,14 +1018,14 @@ def render_history() -> None:
         )
         d1, d2 = st.columns(2)
         d1.download_button(
-            "📄 PDF",
+            "PDF",
             data=pdf_for(record),
             file_name=f"Threat_Report_{record['id'][:8]}.pdf",
             mime="application/pdf",
             width="stretch",
             key=f"hist_pdf_{record['id']}",
         )
-        if d2.button("🗑 Delete", width="stretch", key=f"hist_del_{record['id']}"):
+        if d2.button("Delete", width="stretch", key=f"hist_del_{record['id']}"):
             st.session_state.history = [h for h in history if h["id"] != record["id"]]
             st.session_state.reports = [
                 r for r in st.session_state.reports if r["id"] != record["id"]
@@ -998,7 +1037,7 @@ def render_history() -> None:
             st.toast("Record deleted.")
             st.rerun()
 
-    if st.button("🗑 Clear all history", type="secondary"):
+    if st.button("Clear all history", type="secondary"):
         st.session_state.history = []
         st.session_state.reports = []
         st.session_state.chats = {}
@@ -1011,7 +1050,7 @@ def render_history() -> None:
 # ── AI Chat ───────────────────────────────────────────────────────────────────
 def render_chat() -> None:
     page_header(
-        "🤖 AI Intelligence Chat",
+        "AI Intelligence Chat",
         "Ask about the assets in a detection session, threat reasoning and countermeasures.",
         "Engine: <b>Gemini 2.5 Flash</b>" if GEMINI_API_KEY else "<b>Fallback mode</b>",
     )
@@ -1052,7 +1091,7 @@ def render_chat() -> None:
 
     for msg in messages:
         with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
+            st.text(msg["content"])
 
     suggestions = [
         "What is the threat level?",
@@ -1066,27 +1105,29 @@ def render_chat() -> None:
         if col.button(text, width="stretch", key=f"sugg_{abs(hash(text))}"):
             clicked = text
 
-    prompt = st.chat_input("Ask about detected military assets…")
-    prompt = clicked or prompt
+    prompt = st.chat_input("Ask about detected military assets…", max_chars=core.MAX_USER_MSG_CHARS)
+    prompt = (clicked or prompt or "").strip()[:core.MAX_USER_MSG_CHARS]
     if prompt:
         messages.append({"role": "user", "content": prompt})
         with st.chat_message("user"):
-            st.markdown(prompt)
+            st.text(prompt)
         with st.chat_message("assistant"):
             with st.spinner("Analysing…"):
-                reply, error = core.gemini_reply(GEMINI_API_KEY, record["classes"], prompt)
-            st.markdown(reply)
+                reply, error = core.gemini_reply(
+                    GEMINI_API_KEY, record["classes"], prompt, actor_id=f"st:{chat_id}"
+                )
+            st.text(reply)
             if error:
                 st.caption(f"Gemini fallback used: {error}")
         messages.append({"role": "assistant", "content": reply})
-        log_activity("🤖", f"AI conversation: {prompt[:40]}")
+        log_activity("AI", f"AI conversation: {prompt[:40]}")
         st.rerun()
 
 
 # ── Analytics ─────────────────────────────────────────────────────────────────
 def render_analytics() -> None:
     page_header(
-        "📈 Analytics",
+        "Analytics",
         "Aggregated from the detections in this session.",
         f"<b>{len(st.session_state.history)}</b> sessions analysed",
     )
@@ -1108,7 +1149,7 @@ def render_analytics() -> None:
     left, right = st.columns(2)
     with left:
         with st.container(border=True):
-            st.markdown("<div class='panel-title'>🎖 Most Detected Assets</div>", unsafe_allow_html=True)
+            st.markdown("<div class='panel-title'>Most Detected Assets</div>", unsafe_allow_html=True)
             df = pd.DataFrame(
                 [{"Asset": k.replace("_", " ").title(), "Count": v} for k, v in asset_counts.items()]
             ).sort_values("Count", ascending=False).head(10)
@@ -1130,7 +1171,7 @@ def render_analytics() -> None:
 
     with right:
         with st.container(border=True):
-            st.markdown("<div class='panel-title'>🔴 Threat Level Distribution</div>", unsafe_allow_html=True)
+            st.markdown("<div class='panel-title'>Threat Level Distribution</div>", unsafe_allow_html=True)
             ldf = pd.DataFrame(
                 [{"Level": k, "Sessions": v} for k, v in level_counts.items() if v > 0]
             )
@@ -1154,7 +1195,7 @@ def render_analytics() -> None:
                 st.altair_chart(donut, width="stretch")
 
     with st.container(border=True):
-        st.markdown("<div class='panel-title'>📈 Daily Detection Count (Last 7 Days)</div>", unsafe_allow_html=True)
+        st.markdown("<div class='panel-title'>Daily Detection Count (Last 7 Days)</div>", unsafe_allow_html=True)
         today = datetime.now().date()
         days = [(today - timedelta(days=i)) for i in range(6, -1, -1)]
         ddf = pd.DataFrame(
@@ -1176,7 +1217,7 @@ def render_analytics() -> None:
 # ── Settings ──────────────────────────────────────────────────────────────────
 def render_settings() -> None:
     page_header(
-        "⚙️ Settings",
+        "Settings",
         "Runtime configuration, secrets status and session controls.",
         f"<b>{APP_NAME}</b> v2.0",
     )
@@ -1259,7 +1300,7 @@ def render_settings() -> None:
                 "Detections, reports and chats live in this browser session only — "
                 "restarting the app clears them. Download PDFs you want to keep."
             )
-            if st.button("🗑 Clear all session data", type="secondary", width="stretch"):
+            if st.button("Clear all session data", type="secondary", width="stretch"):
                 st.session_state.history = []
                 st.session_state.reports = []
                 st.session_state.chats = {}
